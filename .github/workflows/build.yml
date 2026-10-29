@@ -1,0 +1,126 @@
+name: Build GPSgo
+
+# Builds the app on a free GitHub Mac runner and publishes an unsigned GPSgo.ipa.
+# SideStore signs it with your Apple ID when you install it, so no Mac or paid
+# developer account is needed.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # idevice (MIT) is compiled from source at this tag. DeviceLink.swift matches its API.
+  IDEVICE_REF: v0.1.68
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain versions
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Cache idevice library
+        id: cache-idevice
+        uses: actions/cache@v4
+        with:
+          path: |
+            Vendor/idevice/libidevice_ffi.a
+            Vendor/idevice/idevice.h
+          key: idevice-ios-${{ env.IDEVICE_REF }}-v1
+
+      - name: Build idevice for iOS
+        if: steps.cache-idevice.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-ios
+          git clone --depth 1 --branch "$IDEVICE_REF" https://github.com/jkcoxson/idevice.git "$RUNNER_TEMP/idevice"
+          cd "$RUNNER_TEMP/idevice/ffi"
+          export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)"
+          export IPHONEOS_DEPLOYMENT_TARGET=17.0
+          cargo build --release --target aarch64-apple-ios
+          cp ../target/aarch64-apple-ios/release/libidevice_ffi.a "$GITHUB_WORKSPACE/Vendor/idevice/"
+          cp idevice.h "$GITHUB_WORKSPACE/Vendor/idevice/"
+
+      - name: Check the library has every function GPSgo calls
+        run: |
+          set -euo pipefail
+          HDR=Vendor/idevice/idevice.h
+          missing=0
+          for sym in rp_pairing_file_read rp_pairing_file_free tunnel_create_rppairing \
+                     remote_server_connect_rsd remote_server_free \
+                     location_simulation_new location_simulation_set location_simulation_clear location_simulation_free \
+                     cryptex1_assets_load cryptex1_assets_free cryptexd_install_ddi cryptexd_installed_ddi cryptexd_free_installed_cryptex \
+                     image_mounter_connect_rsd image_mounter_mount_personalized_rsd image_mounter_free \
+                     lockdownd_connect_rsd lockdownd_get_value lockdownd_client_free \
+                     adapter_free rsd_handshake_free idevice_error_free plist_free plist_get_uint_val; do
+            if grep -qw "$sym" "$HDR"; then echo "ok       $sym"; else echo "MISSING  $sym"; missing=1; fi
+          done
+          ls -lh Vendor/idevice
+          exit $missing
+
+      - name: Generate Xcode project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project GPSgo.xcodeproj \
+            -scheme GPSgo \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee xcodebuild.log
+
+      - name: Package GPSgo.ipa
+        run: |
+          set -euo pipefail
+          APP=build/Build/Products/Release-iphoneos/GPSgo.app
+          test -d "$APP" || { echo "::error::GPSgo.app was not produced"; exit 1; }
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry GPSgo.ipa Payload
+          ls -lh GPSgo.ipa
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GPSgo-ipa
+          path: GPSgo.ipa
+          if-no-files-found: error
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest GPSgo.ipa \
+            --title "GPSgo (latest build)" \
+            --notes "Unsigned build from ${GITHUB_SHA::7}. Install it with SideStore: open this page on your iPhone, download GPSgo.ipa, then in SideStore → My Apps tap + and pick the file." \
+            --prerelease
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore

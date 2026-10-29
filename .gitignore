@@ -1,0 +1,8 @@
+*.xcodeproj
+build/
+DerivedData/
+Payload/
+*.ipa
+Vendor/idevice/libidevice_ffi.a
+Vendor/idevice/idevice.h
+.DS_Store
