@@ -29,8 +29,12 @@ Install **iTunes** from apple.com/itunes, not the Microsoft Store version, if yo
 2. The iPhone restarts. Confirm **Turn On** after the restart.
 3. Go to **Settings → General → VPN & Device Management**, tap your Apple ID, then **Trust**.
 
-### 4. Make GPSgo's pairing file
-This step is the reason you need a PC at all.
+### 4. Get GPSgo's pairing file
+This step is the reason you need a PC at all. iloader's **Place** buttons only fill in apps on its own list (SideStore, StikDebug…), not GPSgo, so GPSgo's copy is exported by hand.
+
+**Easiest — from iloader:** with the iPhone plugged in, open **Manage Pairing File → Export** and save the file. It contains the Remote-pairing keys GPSgo needs. Send it to your iPhone (iCloud Drive, OneDrive, email) and skip to Part B.
+
+**Or with idevice_pair:**
 1. Download **idevice_pair** for Windows from https://github.com/jkcoxson/idevice_pair/releases.
 2. With the iPhone plugged in and unlocked, open idevice_pair and select your iPhone.
 3. Choose **Remote pairing (RPPairing)**, *not* Lockdown. Click **Generate/Create** and keep the phone unlocked until it finishes. Tap **Trust** if asked.
@@ -66,7 +70,7 @@ It isn't a normal VPN. It only routes traffic to the iPhone's own developer serv
 
 ### 7. First run of GPSgo
 GPSgo opens to **Setup**:
-1. **Import pairing file** and pick the RPPairing file from step 4. You can also use **Files → Share → GPSgo**, or copy the file's text and use **Paste**.
+1. **Import pairing file** and pick the file from step 4. Other ways: save it into **Files → On My iPhone → GPSgo** (picked up automatically when you open GPSgo), use **Share → GPSgo**, or copy the file's text and use **Paste**.
 2. Check that **LocalDevVPN connected** shows a tick.
 3. **Download now** fetches the developer disk image, about 20 MB, once.
 4. Tap **Test connection**. The log should end with "Test passed — ready to spoof".

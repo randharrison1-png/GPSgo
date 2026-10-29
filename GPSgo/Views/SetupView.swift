@@ -29,7 +29,7 @@ struct SetupView: View {
                     step(2, "Pairing file imported",
                          detail: pairing.hasPairingFile
                             ? "Imported \(pairing.importedAt?.formatted(date: .abbreviated, time: .shortened) ?? "")."
-                            : "Make it once on your PC with idevice_pair (Remote pairing / RPPairing), then send it to this iPhone.",
+                            : "On the PC: iloader → Manage Pairing File → Export (or idevice_pair → Remote pairing). Send the file to this iPhone, then import it here — or drop it in Files → On My iPhone → GPSgo.",
                          done: pairing.hasPairingFile)
                     Button {
                         importing = true
@@ -42,6 +42,9 @@ struct SetupView: View {
                         catch { message = error.localizedDescription }
                     } label: {
                         Label("Paste pairing file from clipboard", systemImage: "doc.on.clipboard")
+                    }
+                    if !pairing.hasPairingFile, let problem = pairing.folderProblem {
+                        Text(problem).font(.footnote).foregroundStyle(.red)
                     }
                     if pairing.hasPairingFile {
                         Button(role: .destructive) { confirmRemove = true } label: {
