@@ -76,8 +76,10 @@ jobs:
                      adapter_free rsd_handshake_free idevice_error_free plist_free plist_get_uint_val; do
             if grep -qw "$sym" "$HDR"; then echo "ok       $sym"; else echo "MISSING  $sym"; missing=1; fi
           done
+          # Write the symbol list to a file first: piping nm into `grep -q` trips pipefail.
+          nm -g Vendor/native/libgpsgo_native.a 2>/dev/null > "$RUNNER_TEMP/syms.txt" || true
           for sym in _start_emotional_damage _stop_emotional_damage _set_log_callback _location_simulation_set; do
-            if nm -g --defined-only Vendor/native/libgpsgo_native.a 2>/dev/null | grep -qw "$sym"; then
+            if grep -Eq " T $sym\$" "$RUNNER_TEMP/syms.txt"; then
               echo "ok (lib) $sym"; else echo "MISSING (lib) $sym"; missing=1; fi
           done
           ls -lh Vendor/idevice Vendor/native
