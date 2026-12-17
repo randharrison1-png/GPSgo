@@ -14,11 +14,12 @@ On-device GPS spoofing for iPhone. After a one-time PC setup, GPSgo sets your iP
 ## How it works
 
 ```
-GPSgo ──▶ LocalDevVPN loopback (10.7.0.1) ──▶ RemotePairing tunnel :49152 (RPPairing file)
+GPSgo ──▶ WireGuard tunnel + built-in em_proxy loopback (10.7.0.1) ──▶ RemotePairing tunnel :49152 (RPPairing file)
       ──▶ RSD ──▶ developer disk image (auto-mounted; cryptex on iOS 26.4+)
       ──▶ Instruments LocationSimulation ──▶ locationd
 ```
 
+- The loopback is built in: `GPSgo/Engine/LoopbackProxy.swift` runs [em_proxy](https://github.com/SideStore/em_proxy) (MIT) on 127.0.0.1:51820, and the free WireGuard app connects to it. This replaced LocalDevVPN after Apple pulled it from the App Store in December 2026.
 - The connection code is in `GPSgo/Engine/DeviceLink.swift`. It uses
   [idevice](https://github.com/jkcoxson/idevice) (MIT), which the CI workflow compiles from source.
 - `LinkWorker` keeps one connection open, sends only the newest coordinate, and reconnects once if the connection goes stale.
@@ -31,7 +32,9 @@ GPSgo ──▶ LocalDevVPN loopback (10.7.0.1) ──▶ RemotePairing tunnel :
 GPSgo/App        app entry, file-open handling
 GPSgo/Engine     device link, worker, controller, routing, storage, keep-alive
 GPSgo/Views      map screen, joystick, places sheet, setup screen
-Vendor/idevice   module map (CI adds libidevice_ffi.a + idevice.h)
+Vendor/native    Rust crate combining idevice + em_proxy (CI builds libgpsgo_native.a)
+Vendor/idevice   module map (CI adds idevice.h)
+Vendor/emproxy   em_proxy header + module map
 project.yml      XcodeGen spec
 .github/workflows/build.yml   builds the unsigned GPSgo.ipa on a macOS runner
 ```

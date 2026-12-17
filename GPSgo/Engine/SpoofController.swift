@@ -77,6 +77,8 @@ final class SpoofController: ObservableObject {
             }
         }
         keepAlive.requestLocation()
+        LoopbackProxy.logSink = { [weak self] line in self?.appendLog(line) }
+        LoopbackProxy.start()
     }
 
     // MARK: - Teleport
@@ -239,6 +241,14 @@ final class SpoofController: ObservableObject {
 
     func clearLog() { logLines = [] }
 
+    /// iOS can take the loopback's socket away while GPSgo is suspended, so it is
+    /// restarted whenever the app comes back and isn't spoofing.
+    func appBecameActive() {
+        guard !isSpoofing else { return }
+        LoopbackProxy.stop()
+        if let problem = LoopbackProxy.start() { appendLog(problem) }
+    }
+
     // MARK: - Internals
 
     /// Checks the one-time setup and fetches the disk image if needed.
@@ -247,8 +257,11 @@ final class SpoofController: ObservableObject {
             status = .failed("Import your pairing file first (Setup tab).")
             return false
         }
+        if let problem = LoopbackProxy.start() {
+            appendLog(problem)
+        }
         if !Tunnel.looksConnected {
-            appendLog("LocalDevVPN doesn't look connected — trying anyway")
+            appendLog("The GPSgo tunnel in WireGuard doesn't look on — trying anyway")
         }
         if !DiskImageStore.isReady {
             status = .preparing("Downloading disk image (once)")

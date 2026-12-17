@@ -21,7 +21,7 @@ struct SetupView: View {
             List {
                 Section {
                     step(1, "Developer Mode is on",
-                         detail: "Settings → Privacy & Security → Developer Mode. It appears after SideStore installs an app.",
+                         detail: "Settings → Privacy & Security → Developer Mode. It appears after a sideloaded app (iloader) is installed.",
                          done: nil)
                 }
 
@@ -54,16 +54,32 @@ struct SetupView: View {
                 }
 
                 Section {
-                    step(3, "LocalDevVPN connected",
+                    step(3, "WireGuard tunnel on",
                          detail: vpnUp
                             ? "Tunnel is up."
-                            : "Free on the App Store. Open it and tap Connect, then come back. Leave it on while spoofing.",
+                            : "Install WireGuard (free), add the GPSgo tunnel with the button below, then switch it on in WireGuard. Leave it on while spoofing.",
                          done: vpnUp)
-                    Button {
-                        Tunnel.openApp()
-                    } label: {
-                        Label(Tunnel.isInstalled ? "Open LocalDevVPN" : "Get LocalDevVPN", systemImage: "network")
+                    Link(destination: LoopbackProxy.wireGuardAppStoreURL) {
+                        Label("Get WireGuard", systemImage: "arrow.down.app")
                     }
+                    ShareLink(item: LoopbackProxy.configFileURL) {
+                        Label("Add GPSgo tunnel to WireGuard", systemImage: "plus.circle")
+                    }
+                    Button {
+                        UIPasteboard.general.string = LoopbackProxy.config
+                        message = "Tunnel config copied. In WireGuard: + → Create from scratch, or save it as a .conf file and use Create from file."
+                    } label: {
+                        Label("Copy tunnel config", systemImage: "doc.on.doc")
+                    }
+                    if Tunnel.localDevVPNInstalled {
+                        Button {
+                            Tunnel.openLocalDevVPN()
+                        } label: {
+                            Label("Use LocalDevVPN instead", systemImage: "network")
+                        }
+                    }
+                } footer: {
+                    Text("In the share sheet pick WireGuard. If it isn't listed, choose Save to Files, then in WireGuard tap + → Create from file or archive. The tunnel only carries GPSgo's connection to this iPhone — your internet traffic isn't affected.")
                 }
 
                 Section {
@@ -100,7 +116,7 @@ struct SetupView: View {
                             .autocorrectionDisabled()
                             .onSubmit { Tunnel.address = address }
                     }
-                    Text("Only change this if you changed the device IP inside LocalDevVPN.")
+                    Text("Leave this as 10.7.0.1 unless you changed the tunnel's addresses.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

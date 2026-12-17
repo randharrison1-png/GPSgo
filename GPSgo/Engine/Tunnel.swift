@@ -2,13 +2,13 @@ import Darwin
 import Foundation
 import UIKit
 
-/// LocalDevVPN: a free App Store app that gives apps on the iPhone a path to the
-/// iPhone's own developer services. GPSgo connects through it.
+/// The loopback tunnel that gives GPSgo a path to the iPhone's own developer services:
+/// WireGuard + GPSgo's built-in loopback (LoopbackProxy), or LocalDevVPN for people who
+/// still have it installed. Both put the phone on 10.7.0.x and reach it at 10.7.0.1.
 enum Tunnel {
     static let defaultAddress = "10.7.0.1"
     private static let addressKey = "gpsgo.tunnelAddress"
 
-    static let appStoreURL = URL(string: "https://apps.apple.com/us/app/localdevvpn/id6755608044")!
     private static let schemeURL = URL(string: "localdevvpn://")!
     private static let enableURL = URL(string: "localdevvpn://enable?scheme=gpsgo")!
 
@@ -21,7 +21,7 @@ enum Tunnel {
         set { UserDefaults.standard.set(newValue, forKey: addressKey) }
     }
 
-    /// True when a network interface sits on the tunnel's /24 (LocalDevVPN is on).
+    /// True when a network interface sits on the tunnel's /24 (WireGuard or LocalDevVPN is on).
     static var looksConnected: Bool {
         let parts = address.split(separator: ".")
         guard parts.count == 4 else { return false }
@@ -29,16 +29,12 @@ enum Tunnel {
         return interfaceAddresses().contains { $0.hasPrefix(prefix) }
     }
 
-    static var isInstalled: Bool { UIApplication.shared.canOpenURL(schemeURL) }
+    /// LocalDevVPN is no longer on the App Store, but an installed copy still works.
+    static var localDevVPNInstalled: Bool { UIApplication.shared.canOpenURL(schemeURL) }
 
-    /// Opens LocalDevVPN so the person can tap Connect (or the App Store if it's missing).
-    static func openApp() {
-        if isInstalled {
-            UIApplication.shared.open(enableURL) { ok in
-                if !ok { UIApplication.shared.open(schemeURL) }
-            }
-        } else {
-            UIApplication.shared.open(appStoreURL)
+    static func openLocalDevVPN() {
+        UIApplication.shared.open(enableURL) { ok in
+            if !ok { UIApplication.shared.open(schemeURL) }
         }
     }
 

@@ -6,6 +6,7 @@ struct GPSgoApp: App {
     @StateObject private var places = PlacesStore()
     @StateObject private var spoof: SpoofController
     @State private var importMessage: String?
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let pairing = PairingStore()
@@ -28,6 +29,9 @@ struct GPSgoApp: App {
                     } catch {
                         importMessage = error.localizedDescription
                     }
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { spoof.appBecameActive() }
                 }
                 .alert(importMessage ?? "", isPresented: Binding(
                     get: { importMessage != nil },

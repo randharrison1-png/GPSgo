@@ -1,7 +1,7 @@
 // DeviceLink — talks to this iPhone's own developer services from inside the app.
 //
 // Chain:
-//   LocalDevVPN loopback (10.7.0.1) → RemotePairing tunnel (port 49152, RPPairing file)
+//   WireGuard + in-app loopback, or LocalDevVPN (10.7.0.1) → RemotePairing tunnel (port 49152, RPPairing file)
 //     → RSD handshake → developer disk image (mounted if needed)
 //     → Instruments "LocationSimulation" channel → locationd
 //
@@ -112,7 +112,7 @@ final class DeviceLink {
                                         &newHandshake)
             }
         }
-        try check(err, "Connect through LocalDevVPN")
+        try check(err, "Connect through the tunnel (WireGuard)")
         guard newAdapter != nil, newHandshake != nil else {
             if let newHandshake { rsd_handshake_free(newHandshake) }
             if let newAdapter { adapter_free(newAdapter) }

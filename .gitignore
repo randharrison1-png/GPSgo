@@ -4,5 +4,9 @@ DerivedData/
 Payload/
 *.ipa
 Vendor/idevice/libidevice_ffi.a
+Vendor/native/libgpsgo_native.a
+Vendor/native/target/
+Vendor/native/Cargo.lock
+.deps/
 Vendor/idevice/idevice.h
 .DS_Store

@@ -1,0 +1,22 @@
+# One static library for GPSgo, built by CI:
+#   idevice-ffi — talks to the iPhone's developer services (MIT, jkcoxson/idevice)
+#   em_proxy    — in-app WireGuard loopback that replaces LocalDevVPN (SideStore/em_proxy)
+# Building them into a single Rust staticlib avoids duplicate Rust runtime symbols at link time.
+# CI clones both into ../../.deps before building (see .github/workflows/build.yml).
+[package]
+name = "gpsgo_native"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+idevice-ffi = { path = "../../.deps/idevice/ffi" }
+em_proxy = { path = "../../.deps/em_proxy" }
+
+[profile.release]
+opt-level = "z"
+codegen-units = 1
+lto = true
+panic = "abort"

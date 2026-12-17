@@ -1,8 +1,8 @@
 name: Build GPSgo
 
 # Builds the app on a free GitHub Mac runner and publishes an unsigned GPSgo.ipa.
-# SideStore signs it with your Apple ID when you install it, so no Mac or paid
-# developer account is needed.
+# iloader (or SideStore) signs it with your Apple ID when you install it, so no Mac
+# or paid developer account is needed.
 
 on:
   push:
@@ -15,6 +15,9 @@ permissions:
 env:
   # idevice (MIT) is compiled from source at this tag. DeviceLink.swift matches its API.
   IDEVICE_REF: v0.1.68
+  # em_proxy (MIT), the in-app WireGuard loopback that replaces LocalDevVPN.
+  EMPROXY_REPO: https://github.com/SideStore/em_proxy.git
+  EMPROXY_REF: 6e117e140ca7cff4ff106bdefa18147552a0e592
 
 jobs:
   build:
@@ -29,29 +32,35 @@ jobs:
           sw_vers
           xcodebuild -version
 
-      - name: Cache idevice library
-        id: cache-idevice
+      - name: Cache native library
+        id: cache-native
         uses: actions/cache@v4
         with:
           path: |
-            Vendor/idevice/libidevice_ffi.a
+            Vendor/native/libgpsgo_native.a
             Vendor/idevice/idevice.h
-          key: idevice-ios-${{ env.IDEVICE_REF }}-v1
+          key: native-ios-${{ env.IDEVICE_REF }}-${{ env.EMPROXY_REF }}-${{ hashFiles('Vendor/native/Cargo.toml', 'Vendor/native/src/**') }}-v1
 
-      - name: Build idevice for iOS
-        if: steps.cache-idevice.outputs.cache-hit != 'true'
+      - name: Build native library for iOS (idevice + em_proxy)
+        if: steps.cache-native.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           rustup update stable
           rustup default stable
           rustup target add aarch64-apple-ios
-          git clone --depth 1 --branch "$IDEVICE_REF" https://github.com/jkcoxson/idevice.git "$RUNNER_TEMP/idevice"
-          cd "$RUNNER_TEMP/idevice/ffi"
+          mkdir -p .deps
+          git clone --depth 1 --branch "$IDEVICE_REF" https://github.com/jkcoxson/idevice.git .deps/idevice
+          git init -q .deps/em_proxy
+          git -C .deps/em_proxy fetch -q --depth 1 "$EMPROXY_REPO" "$EMPROXY_REF"
+          git -C .deps/em_proxy checkout -q FETCH_HEAD
+          # Start from idevice's tested dependency versions.
+          cp .deps/idevice/Cargo.lock Vendor/native/Cargo.lock
+          cd Vendor/native
           export BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)"
           export IPHONEOS_DEPLOYMENT_TARGET=17.0
           cargo build --release --target aarch64-apple-ios
-          cp ../target/aarch64-apple-ios/release/libidevice_ffi.a "$GITHUB_WORKSPACE/Vendor/idevice/"
-          cp idevice.h "$GITHUB_WORKSPACE/Vendor/idevice/"
+          cp target/aarch64-apple-ios/release/libgpsgo_native.a .
+          cp "$GITHUB_WORKSPACE/.deps/idevice/ffi/idevice.h" "$GITHUB_WORKSPACE/Vendor/idevice/"
 
       - name: Check the library has every function GPSgo calls
         run: |
@@ -67,7 +76,11 @@ jobs:
                      adapter_free rsd_handshake_free idevice_error_free plist_free plist_get_uint_val; do
             if grep -qw "$sym" "$HDR"; then echo "ok       $sym"; else echo "MISSING  $sym"; missing=1; fi
           done
-          ls -lh Vendor/idevice
+          for sym in _start_emotional_damage _stop_emotional_damage _set_log_callback _location_simulation_set; do
+            if nm -g --defined-only Vendor/native/libgpsgo_native.a 2>/dev/null | grep -qw "$sym"; then
+              echo "ok (lib) $sym"; else echo "MISSING (lib) $sym"; missing=1; fi
+          done
+          ls -lh Vendor/idevice Vendor/native
           exit $missing
 
       - name: Generate Xcode project
@@ -114,7 +127,7 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest GPSgo.ipa \
             --title "GPSgo (latest build)" \
-            --notes "Unsigned build from ${GITHUB_SHA::7}. Install it with SideStore: open this page on your iPhone, download GPSgo.ipa, then in SideStore → My Apps tap + and pick the file." \
+            --notes "Unsigned build from ${GITHUB_SHA::7}. Install it from your PC with iloader (Import IPA), or with SideStore → My Apps → +." \
             --prerelease
 
       - name: Upload build log

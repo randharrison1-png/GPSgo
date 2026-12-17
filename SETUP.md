@@ -1,79 +1,56 @@
 # GPSgo setup (Windows PC + iPhone on iOS 26.4 or newer)
 
-You use the PC once, about 30–45 minutes the first time. After that everything happens on the iPhone.
+You need the PC for the first setup and then once a week to reinstall (free Apple ID). Spoofing itself happens entirely on the iPhone.
 
 ## What you need
 
 - A Windows PC and a USB cable for your iPhone.
-- A free Apple ID. A throwaway one is fine, since SideStore signs in with it.
-- A free GitHub account, which builds the app for you.
+- A free Apple ID. A throwaway one is fine, since iloader signs in with it.
 - A passcode set on the iPhone.
+- **WireGuard** from the App Store (free). This replaced LocalDevVPN, which Apple removed from the App Store in December 2026.
 
 ---
 
-## Part A — On the PC (one time)
+## Part A — On the PC
 
 ### 1. Install the iPhone drivers
-Install **iTunes** from apple.com/itunes, not the Microsoft Store version, if you can. iloader and idevice_pair use its USB driver. Plug the iPhone in, unlock it, and tap **Trust**.
+Install **iTunes** or **Apple Devices** from Apple. iloader uses its USB driver. Plug the iPhone in, unlock it, and tap **Trust**.
 
-### 2. Install SideStore with iloader
-1. Download the Windows build of **iloader** from https://github.com/nab138/iloader/releases.
-2. Open it and sign in with your Apple ID.
-3. Choose **Install SideStore**.
-   - If it offers a choice of build, pick **nightly**. On iOS 26.4+, SideStore's on-phone refresh fix was in nightly builds at the time of writing.
-   - **LiveContainer + SideStore** also works, but plain SideStore is simpler here.
-4. When iloader asks about pairing files, let it place them. It sets up SideStore's own pairing file.
+### 2. Install iloader
+Download the Windows build from https://github.com/nab138/iloader/releases, open it, and sign in with your Apple ID.
 
-### 3. Turn on Developer Mode on the iPhone
-1. Go to **Settings → Privacy & Security → Developer Mode** and turn it on.
-2. The iPhone restarts. Confirm **Turn On** after the restart.
-3. Go to **Settings → General → VPN & Device Management**, tap your Apple ID, then **Trust**.
+### 3. Export the pairing file
+With the iPhone plugged in and unlocked, open **Manage Pairing File → Export** and save the file. Send it to the iPhone with iCloud Drive, OneDrive or email.
 
-### 4. Get GPSgo's pairing file
-This step is the reason you need a PC at all. iloader's **Place** buttons only fill in apps on its own list (SideStore, StikDebug…), not GPSgo, so GPSgo's copy is exported by hand.
+> iOS 26.4 and newer need a **Remote pairing (RPPairing)** file. iloader's export includes one. idevice_pair in **Remote pairing** mode works too.
 
-**Easiest — from iloader:** with the iPhone plugged in, open **Manage Pairing File → Export** and save the file. It contains the Remote-pairing keys GPSgo needs. Send it to your iPhone (iCloud Drive, OneDrive, email) and skip to Part B.
-
-**Or with idevice_pair:**
-1. Download **idevice_pair** for Windows from https://github.com/jkcoxson/idevice_pair/releases.
-2. With the iPhone plugged in and unlocked, open idevice_pair and select your iPhone.
-3. Choose **Remote pairing (RPPairing)**, *not* Lockdown. Click **Generate/Create** and keep the phone unlocked until it finishes. Tap **Trust** if asked.
-4. Click **Save to file**.
-5. Send the file to your iPhone with iCloud Drive, OneDrive, Google Drive or email to yourself.
-
-> iOS 26.4 and newer reject the older "lockdown" pairing files over LocalDevVPN, so the file must be an RPPairing one.
-
-The PC part is done. You can unplug the phone.
+### 4. Install GPSgo
+1. Download **GPSgo.ipa** from the repo's **latest** release: https://github.com/randharrison1-png/GPSgo/releases/tag/latest
+2. In iloader, choose the option to install/import an IPA and pick GPSgo.ipa.
 
 ---
 
-## Part B — Build the app on GitHub (one time, from any browser)
+## Part B — On the iPhone (one time)
 
-1. On github.com, create a new repository, for example `GPSgo`. Private is fine.
-2. Upload this project's files, keeping the folder layout.
-   - **Watch out for the `.github` folder.** Windows hides it and browser drag-and-drop often skips it. If it's missing after upload, use **Add file → Create new file**, type `.github/workflows/build.yml` as the name, and paste in the contents of that file.
-3. Open the repo's **Actions** tab. The **Build GPSgo** run starts by itself. The first run takes about 15–25 minutes, mostly compiling the idevice library. Later runs are quicker.
-4. When it finishes with a green check, the repo's **Releases** section has a **latest** release with **GPSgo.ipa** attached.
+### 5. Allow sideloaded apps
+1. **Settings → Privacy & Security → Developer Mode** → on. The iPhone restarts; tap **Turn On** afterwards.
+2. **Settings → General → VPN & Device Management** → tap your Apple ID → **Trust**.
 
----
+### 6. Set up the WireGuard tunnel
+1. Install **WireGuard** from the App Store.
+2. Open GPSgo → **Setup** (gear icon) → **Add GPSgo tunnel to WireGuard**, and pick **WireGuard** in the share sheet. Tap **Allow** when iOS asks to add a VPN configuration.
+   - If WireGuard isn't in the share sheet: choose **Save to Files**, then in WireGuard tap **+ → Create from file or archive** and pick `GPSgo.conf`.
+   - Or tap **Copy tunnel config** and paste it into WireGuard's **+ → Create from scratch**.
+3. In WireGuard, switch the **GPSgo** tunnel **on**.
 
-## Part C — On the iPhone
+The tunnel only carries GPSgo's connection to your own iPhone (10.7.0.x). Your internet traffic and IP address aren't affected. GPSgo itself is the other end of the tunnel, so it only works while GPSgo is running.
 
-### 5. LocalDevVPN
-Install **LocalDevVPN** (free) from the App Store. Open it, allow the VPN configuration, and tap **Connect**.
-
-It isn't a normal VPN. It only routes traffic to the iPhone's own developer services, so your internet traffic and IP are unaffected. Both SideStore and GPSgo need it on.
-
-### 6. Install GPSgo with SideStore
-1. In Safari, open your repo's **latest** release and download **GPSgo.ipa**. Sign in to GitHub first if the repo is private.
-2. Open **SideStore → My Apps → +** and pick GPSgo.ipa from Files → Downloads.
-
-### 7. First run of GPSgo
-GPSgo opens to **Setup**:
-1. **Import pairing file** and pick the file from step 4. Other ways: save it into **Files → On My iPhone → GPSgo** (picked up automatically when you open GPSgo), use **Share → GPSgo**, or copy the file's text and use **Paste**.
-2. Check that **LocalDevVPN connected** shows a tick.
+### 7. Finish setup in GPSgo
+In **Setup**:
+1. **Import pairing file** and pick the file from step 3. You can also save it into **Files → On My iPhone → GPSgo**, use **Share → GPSgo**, or copy the file's text and use **Paste**.
+2. Check that **WireGuard tunnel on** shows a tick.
 3. **Download now** fetches the developer disk image, about 20 MB, once.
-4. Tap **Test connection**. The log should end with "Test passed — ready to spoof".
+4. Tap **Test connection**. Be on **Wi-Fi** for this. The log should end with "Test passed — ready to spoof".
 
 ### 8. Use it
 - **Teleport:** tap the map, search a place, or type `lat, lon`. Then tap **Teleport here**. The star saves a favorite.
@@ -82,15 +59,13 @@ GPSgo opens to **Setup**:
 - **Favorites & History:** use the star button at the top right.
 - **Stop spoofing** returns the phone to your real GPS.
 
-Leave GPSgo running in the background while spoofing; swiping it away stops the location updates. Keep LocalDevVPN connected the whole time.
+Each time: switch the GPSgo tunnel on in WireGuard, open GPSgo, and start spoofing on Wi-Fi. Once it's running it can carry on over cellular. Leave GPSgo running in the background; swiping it away stops the spoof.
 
 ---
 
 ## Weekly upkeep (free Apple ID)
 
-Apps signed with a free Apple ID expire after **7 days**. Before then, with LocalDevVPN connected, open **SideStore → My Apps → Refresh All**. You can automate this with a Shortcuts automation that runs SideStore's "Refresh All" action daily.
-
-If refreshing fails on your iOS version, make sure you're on SideStore's latest nightly. As a fallback, run iloader on the PC again.
+Apps signed with a free Apple ID expire after **7 days**. Before then, plug into the PC and install GPSgo.ipa again with iloader. Your pairing file, favorites and history are kept. WireGuard is an App Store app, so it never expires.
 
 ---
 
@@ -100,17 +75,21 @@ Open **Setup → Log** to see the exact step that failed.
 
 | Log says | Fix |
 |---|---|
-| "Read pairing file" | Re-import. Make sure it's the **RPPairing** file from idevice_pair. |
-| "Connect through LocalDevVPN" | Open LocalDevVPN and tap Connect. Connecting on Wi-Fi the first time helps. If it still fails, make a new RPPairing file. |
+| "Read pairing file" | Re-import. Use iloader's **Export** or an idevice_pair **Remote pairing** file. |
+| "Connect through the tunnel (WireGuard)" | Make sure the GPSgo tunnel is on in WireGuard and you're on Wi-Fi. Turn the tunnel off and on, reopen GPSgo, and retry. If it still fails, export a new pairing file. |
+| "Port 51820 is in use…" | Another app (usually SideStore) is running the same loopback. Close it from the app switcher and reopen GPSgo. |
 | "Install disk image" / "Mount disk image" | Needs internet, because Apple signs the image for your phone. Try **Download again**, then Test. |
-| "Open developer services" | Developer Mode is off, or the image didn't mount. Check step 3 and retry. |
+| "Open developer services" | Developer Mode is off, or the image didn't mount. Check step 5 and retry. |
 | Location drops after a while | Allow GPSgo location access **Always** when asked, and don't force-quit it. |
 | An app ignores the fake location | Some apps detect developer-simulated GPS. That's a limit of this method. |
 
 After a phone restart the spoof is cleared and the disk image unmounts. GPSgo remounts it automatically the next time you teleport.
 
+**Already have LocalDevVPN installed?** It still works. Connect it instead of WireGuard; GPSgo's Setup shows a **Use LocalDevVPN instead** button when it's installed. Don't delete it, and turn off **Settings → App Store → Offload Unused Apps** so iOS doesn't remove it.
+
 ---
 
 ## Good to know
-- Apple can change iOS in ways that break this. If an update breaks it, an updated idevice version (`IDEVICE_REF` in the workflow) usually follows.
+- Apple is tightening this area: LocalDevVPN was removed from the App Store in December 2026, and some other apps dropped the same loopback feature. If WireGuard stops working, the fix would be another update to GPSgo.
+- iOS updates can also break it. If one does, an updated idevice version (`IDEVICE_REF` in the workflow) usually follows.
 - Using spoofed location in games or apps that forbid it can get accounts banned. Pokémon GO is one example.

@@ -33,7 +33,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>GPSgo keeps running in the background while spoofing so your simulated location doesn't drop.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>GPSgo connects to your iPhone's own developer services through LocalDevVPN to set the simulated location.</string>
+	<string>GPSgo connects to your iPhone's own developer services through its WireGuard tunnel to set the simulated location.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
