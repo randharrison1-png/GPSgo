@@ -19,6 +19,43 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         manager.pausesLocationUpdatesAutomatically = false
+
+        // A phone call, Siri or another app's audio can stop the silent track. Without
+        // it iOS may suspend GPSgo, so it is restarted as soon as it's allowed.
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(audioInterrupted(_:)),
+                           name: AVAudioSession.interruptionNotification, object: nil)
+        center.addObserver(self, selector: #selector(mediaServicesReset),
+                           name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+    }
+
+    /// Called on every heartbeat while spoofing: restarts anything iOS stopped.
+    func ensureRunning() {
+        guard isRunning else { return }
+        if player?.isPlaying != true {
+            NSLog("[GPSgo] keep-alive audio was stopped — restarting")
+            player = nil
+            startAudio()
+        }
+        manager.startUpdatingLocation()
+    }
+
+    @objc private func audioInterrupted(_ note: Notification) {
+        guard isRunning,
+              let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+              AVAudioSession.InterruptionType(rawValue: raw) == .ended else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.player = nil
+            self?.startAudio()
+        }
+    }
+
+    @objc private func mediaServicesReset() {
+        guard isRunning else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.player = nil
+            self?.startAudio()
+        }
     }
 
     /// Light, foreground-only updates so the map can show where you really are.

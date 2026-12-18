@@ -33,6 +33,8 @@ final class SpoofController: ObservableObject {
     @Published private(set) var current: CLLocationCoordinate2D?
     @Published private(set) var realLocation: CLLocationCoordinate2D?
     @Published private(set) var logLines: [String] = []
+    /// When the phone last accepted the spoofed location.
+    @Published private(set) var lastConfirmed: Date?
 
     // Movement settings
     @Published var travelMode: TravelMode = .walk { didSet { speedKmh = travelMode.defaultKmh } }
@@ -59,6 +61,10 @@ final class SpoofController: ObservableObject {
     private var routeDistance: CLLocationDistance = 0
     private var failures = 0
     private var retryAfter = Date.distantPast
+    private var lastSaved = Date.distantPast
+
+    /// Where the spoof was, so it can resume if iOS closes GPSgo and you reopen it.
+    private static let resumeKey = "gpsgo.resumeCoordinate"
 
     /// iOS forgets a simulated fix if nothing is sent for a while.
     private let heartbeatInterval: TimeInterval = 4
@@ -79,6 +85,17 @@ final class SpoofController: ObservableObject {
         keepAlive.requestLocation()
         LoopbackProxy.logSink = { [weak self] line in self?.appendLog(line) }
         LoopbackProxy.start()
+        resumeIfNeeded()
+    }
+
+    /// If GPSgo was closed while spoofing (by iOS or by you), carry on where it was.
+    private func resumeIfNeeded() {
+        guard pairing.hasPairingFile,
+              let saved = UserDefaults.standard.array(forKey: Self.resumeKey) as? [Double],
+              saved.count == 2 else { return }
+        let coordinate = CLLocationCoordinate2D(latitude: saved[0], longitude: saved[1])
+        appendLog("GPSgo was closed while spoofing — resuming at \(Geo.label(coordinate))")
+        teleport(to: coordinate)
     }
 
     // MARK: - Teleport
@@ -198,6 +215,9 @@ final class SpoofController: ObservableObject {
         route = nil
         current = nil
         failures = 0
+        lastConfirmed = nil
+        UserDefaults.standard.removeObject(forKey: Self.resumeKey)
+        Watchdog.disarm()
         worker.clear()
         keepAlive.stop()
         realLocation = nil // the next real GPS fix fills this back in
@@ -279,6 +299,7 @@ final class SpoofController: ObservableObject {
                                diskImageFolder: DiskImageStore.folder,
                                useCryptex: DiskImageStore.useCryptex))
         if forSpoofing {
+            if !Watchdog.permissionAsked { Watchdog.requestPermission() }
             keepAlive.start()
             startHeartbeat()
         }
@@ -288,6 +309,11 @@ final class SpoofController: ObservableObject {
     private func move(to coordinate: CLLocationCoordinate2D) {
         current = coordinate
         worker.send(coordinate)
+        // A teleport is saved right away; joystick and route steps at most every 10 s.
+        if motion == .holding || Date().timeIntervalSince(lastSaved) > 10 {
+            lastSaved = Date()
+            UserDefaults.standard.set([coordinate.latitude, coordinate.longitude], forKey: Self.resumeKey)
+        }
     }
 
     private func startHeartbeat() {
@@ -299,6 +325,7 @@ final class SpoofController: ObservableObject {
 
     private func beat() {
         guard isSpoofing, let current else { return }
+        keepAlive.ensureRunning()
         if case .failed = status, Date() < retryAfter { return }
         worker.send(current)
     }
@@ -323,13 +350,24 @@ final class SpoofController: ObservableObject {
             appendLog("Connected")
         case .sent:
             failures = 0
-            if isSpoofing { status = .active }
+            if isSpoofing {
+                status = .active
+                lastConfirmed = Date()
+                Watchdog.confirm()
+            }
         case .failed(let message):
             failures += 1
             let wait = min(30, pow(2, Double(min(failures, 5))))
             retryAfter = Date().addingTimeInterval(wait)
             appendLog("Failed: \(message)")
             if isSpoofing || status != .off { status = .failed(message) }
+            // Every third failure in a row, also restart the WireGuard loopback in case
+            // iOS took its socket away.
+            if isSpoofing, failures % 3 == 0 {
+                appendLog("Restarting the WireGuard loopback")
+                LoopbackProxy.stop()
+                if let problem = LoopbackProxy.start() { appendLog(problem) }
+            }
         case .cleared:
             appendLog("Location restored to real GPS")
         case .log(let line):

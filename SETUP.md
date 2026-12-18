@@ -63,6 +63,29 @@ Each time: switch the GPSgo tunnel on in WireGuard, open GPSgo, and start spoofi
 
 ---
 
+## Spoofing for a long time (a day or more)
+
+GPSgo has to stay running for the spoof to hold. Locking the phone is fine; these are what end it:
+
+- **GPSgo is closed** — by swiping it away, or by iOS when it needs memory.
+- **The WireGuard tunnel is turned off.**
+- **The phone restarts** (including iOS updates).
+- **The 7-day signature runs out.** Reinstall with iloader *before* a long session, so it can't expire in the middle.
+
+**Failsafe alarm.** While spoofing, GPSgo keeps an alarm set about 2 minutes ahead and pushes it back every time the phone confirms the fake location. If the spoof stops for any reason, even if iOS closed GPSgo, the alarm goes off ("GPSgo stopped spoofing"), with reminders after 10 and 30 minutes. Opening GPSgo then resumes the spoof at the same spot.
+
+iOS doesn't let any app turn off Location Services, so if you want location fully off when the alarm fires, that's a manual step: **Settings → Privacy & Security → Location Services**.
+
+For the best chance of an unbroken run:
+- Allow notifications for GPSgo (**Setup → Allow failsafe alerts**), and let them through Focus / Do Not Disturb.
+- Allow GPSgo location access **Always**.
+- Keep the phone charging, and keep **Low Power Mode off**.
+- Avoid heavy apps (big games, long video recording) during the session; they're what make iOS close background apps.
+- The map shows **"Confirmed Ns ago"** while spoofing. It turns red if the phone stops confirming.
+- Test with a few hours first, then overnight, before relying on it for 36 hours.
+
+---
+
 ## Weekly upkeep (free Apple ID)
 
 Apps signed with a free Apple ID expire after **7 days**. Before then, plug into the PC and install GPSgo.ipa again with iloader. Your pairing file, favorites and history are kept. WireGuard is an App Store app, so it never expires.

@@ -106,6 +106,19 @@ struct SetupView: View {
                     Text("Connects to this iPhone's location service without moving you. Check the log below for the result.")
                 }
 
+                Section {
+                    Button {
+                        Watchdog.requestPermission()
+                        message = "If iOS asks, tap Allow. Then check Settings → Notifications → GPSgo: Allow Notifications and Sounds on. If you use Focus or Do Not Disturb, add GPSgo to its allowed apps so the alarm can get through."
+                    } label: {
+                        Label("Allow failsafe alerts", systemImage: "bell.badge")
+                    }
+                } header: {
+                    Text("Failsafe")
+                } footer: {
+                    Text("While spoofing, GPSgo keeps an alarm set about 2 minutes ahead and pushes it back every time the phone confirms the fake location. If GPSgo is closed or loses the connection, the alarm goes off even though GPSgo isn't running. Opening GPSgo resumes the spoof where it was. iOS doesn't let apps turn off Location Services, so turning it off is a manual step.")
+                }
+
                 Section("Advanced") {
                     HStack {
                         Text("Tunnel address")

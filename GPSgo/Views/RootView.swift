@@ -154,6 +154,17 @@ struct RootView: View {
             }
             HStack {
                 StatusPill(status: spoof.status)
+                if spoof.isSpoofing, let confirmed = spoof.lastConfirmed {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        let seconds = max(0, Int(context.date.timeIntervalSince(confirmed)))
+                        Text(seconds < 60 ? "Confirmed \(seconds)s ago" : "Not confirmed for \(seconds / 60) min")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(seconds < 30 ? Color.secondary : Color.red)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(.regularMaterial, in: Capsule())
+                    }
+                }
                 Spacer()
                 iconButton("location.fill", label: "Center map") {
                     if let target = spoof.current ?? spoof.realLocation { focus(target) }
