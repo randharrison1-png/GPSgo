@@ -61,6 +61,11 @@ In **Setup**:
 
 Each time: switch the GPSgo tunnel on in WireGuard, open GPSgo, and start spoofing on Wi-Fi. Once it's running it can carry on over cellular. Leave GPSgo running in the background; swiping it away stops the spoof.
 
+### Leaving Wi-Fi
+iOS lets an **existing** connection to the developer services keep running over cellular, but it won't let GPSgo **open a new one** unless the phone is on Wi-Fi or in Airplane Mode. So:
+- **Start the spoof on Wi-Fi**, then leave. GPSgo keeps using the same connection and retries on it if the hand-off to cellular causes a hiccup.
+- **To start (or restart) a spoof with no Wi-Fi around:** leave the WireGuard tunnel on, turn on **Airplane Mode**, open GPSgo and wait until it says **Spoofing**, then turn Airplane Mode off. GPSgo tells you this itself if the connection drops while you're off Wi-Fi.
+
 ---
 
 ## Spoofing for a long time (a day or more)

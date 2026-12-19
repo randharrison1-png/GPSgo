@@ -23,7 +23,7 @@ final class LinkWorker: @unchecked Sendable {
     var onEvent: (@Sendable (Event) -> Void)?
 
     private let queue = DispatchQueue(label: "app.gpsgo.link", qos: .userInitiated)
-    private let link = DeviceLink()
+    private var link = DeviceLink()
     private let lock = NSLock()
     private var pending: CLLocationCoordinate2D?
     private var drainScheduled = false
@@ -57,11 +57,17 @@ final class LinkWorker: @unchecked Sendable {
     /// Opens the connection without moving the location (Setup → Test connection).
     func test(completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
         queue.async {
+            if self.link.isOpen {
+                completion(.success(()))
+                return
+            }
+            let fresh = DeviceLink()
             do {
-                if !self.link.isOpen { try self.openLink() }
+                try self.openLink(into: fresh)
+                self.link = fresh
                 completion(.success(()))
             } catch {
-                self.link.close()
+                fresh.close()
                 completion(.failure(error))
             }
         }
@@ -75,29 +81,44 @@ final class LinkWorker: @unchecked Sendable {
         lock.unlock()
         guard let coordinate else { return }
 
-        do {
-            if !link.isOpen { try openLink() }
-            do {
-                try link.set(latitude: coordinate.latitude, longitude: coordinate.longitude)
-            } catch {
-                // A stale connection (phone slept, VPN blipped): rebuild once and retry.
-                emit(.log("Reconnecting after: \(error.localizedDescription)"))
-                link.close()
-                try openLink()
-                try link.set(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        // 1. Use the connection we already have. Off Wi-Fi this matters most: iOS keeps an
+        //    existing connection alive over cellular but won't let a new one be opened.
+        //    A failed update during a Wi-Fi → cellular hand-off is usually a blip, so retry
+        //    on the same connection before giving up on it.
+        if link.isOpen {
+            for attempt in 0..<4 {
+                if attempt > 0 { Thread.sleep(forTimeInterval: Double(attempt) * 1.5) }
+                do {
+                    try link.set(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                    emit(.sent(coordinate))
+                    return
+                } catch {
+                    emit(.log("Update failed on the open connection (try \(attempt + 1)/4): \(error.localizedDescription)"))
+                }
             }
+            emit(.log("Open connection isn't answering — trying a new one alongside it"))
+        }
+
+        // 2. Open a fresh connection WITHOUT closing the old one first, so a failed attempt
+        //    (e.g. off Wi-Fi) doesn't throw away a connection that might still recover.
+        let fresh = DeviceLink()
+        do {
+            try openLink(into: fresh)
+            try fresh.set(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            link.close()
+            link = fresh
             emit(.sent(coordinate))
         } catch {
-            link.close()
+            fresh.close()
             emit(.failed(error.localizedDescription))
         }
     }
 
-    private func openLink() throws {
+    private func openLink(into target: DeviceLink) throws {
         lock.lock(); let config = self.config; lock.unlock()
         guard let config else { throw LinkError(message: "Not configured") }
         emit(.connecting)
-        try link.open(pairingPath: config.pairingPath,
+        try target.open(pairingPath: config.pairingPath,
                       address: config.address,
                       diskImageFolder: config.diskImageFolder,
                       useCryptex: config.useCryptex,

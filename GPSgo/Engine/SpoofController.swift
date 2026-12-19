@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import Network
 import SwiftUI
 import UIKit
 
@@ -35,6 +36,9 @@ final class SpoofController: ObservableObject {
     @Published private(set) var logLines: [String] = []
     /// When the phone last accepted the spoofed location.
     @Published private(set) var lastConfirmed: Date?
+    /// Whether the phone is on Wi-Fi. Off Wi-Fi, iOS won't open new connections to the
+    /// developer services (an existing one keeps working).
+    @Published private(set) var onWiFi = true
 
     // Movement settings
     @Published var travelMode: TravelMode = .walk { didSet { speedKmh = travelMode.defaultKmh } }
@@ -62,6 +66,8 @@ final class SpoofController: ObservableObject {
     private var failures = 0
     private var retryAfter = Date.distantPast
     private var lastSaved = Date.distantPast
+    private let pathMonitor = NWPathMonitor()
+    private var lastPathLabel = ""
 
     /// Where the spoof was, so it can resume if iOS closes GPSgo and you reopen it.
     private static let resumeKey = "gpsgo.resumeCoordinate"
@@ -85,7 +91,32 @@ final class SpoofController: ObservableObject {
         keepAlive.requestLocation()
         LoopbackProxy.logSink = { [weak self] line in self?.appendLog(line) }
         LoopbackProxy.start()
+        pathMonitor.pathUpdateHandler = { @Sendable [weak self] path in
+            let wifi = path.usesInterfaceType(.wifi)
+            let label = wifi ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "cellular" : "no network"
+            Task { @MainActor in self?.networkChanged(wifi: wifi, label: label) }
+        }
+        pathMonitor.start(queue: DispatchQueue(label: "app.gpsgo.path"))
         resumeIfNeeded()
+    }
+
+    private func networkChanged(wifi: Bool, label: String) {
+        let regainedWiFi = wifi && !onWiFi
+        onWiFi = wifi
+        guard label != lastPathLabel else { return }
+        lastPathLabel = label
+        appendLog("Network: \(label)")
+        // Back on Wi-Fi after a failure: reconnect now instead of waiting out the backoff.
+        if regainedWiFi, isSpoofing, case .failed = status {
+            retryAfter = .distantPast
+            beat()
+        }
+    }
+
+    /// What to tell the person when the connection can't be rebuilt.
+    private func failureMessage(_ message: String) -> String {
+        guard !onWiFi else { return message }
+        return "Lost the connection while off Wi-Fi — iOS only allows new connections on Wi-Fi or in Airplane Mode. To reconnect without Wi-Fi: leave the WireGuard tunnel on, turn on Airplane Mode, come back to GPSgo until it says Spoofing, then turn Airplane Mode off."
     }
 
     /// If GPSgo was closed while spoofing (by iOS or by you), carry on where it was.
@@ -238,7 +269,7 @@ final class SpoofController: ObservableObject {
                         self.appendLog("Test passed — ready to spoof")
                         if !self.isSpoofing { self.status = .off }
                     case .failure(let error):
-                        self.status = .failed(error.localizedDescription)
+                        self.status = .failed(self.failureMessage(error.localizedDescription))
                     }
                 }
             }
@@ -360,10 +391,10 @@ final class SpoofController: ObservableObject {
             let wait = min(30, pow(2, Double(min(failures, 5))))
             retryAfter = Date().addingTimeInterval(wait)
             appendLog("Failed: \(message)")
-            if isSpoofing || status != .off { status = .failed(message) }
-            // Every third failure in a row, also restart the WireGuard loopback in case
-            // iOS took its socket away.
-            if isSpoofing, failures % 3 == 0 {
+            if isSpoofing || status != .off { status = .failed(failureMessage(message)) }
+            // After a run of failures, also restart the WireGuard loopback in case iOS took
+            // its socket away. (Not sooner: a restart briefly interrupts the tunnel.)
+            if isSpoofing, failures % 6 == 0 {
                 appendLog("Restarting the WireGuard loopback")
                 LoopbackProxy.stop()
                 if let problem = LoopbackProxy.start() { appendLog(problem) }
